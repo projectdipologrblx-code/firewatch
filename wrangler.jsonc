@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "fire-watch-ph",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+      "database_id": "23004d89-6714-4618-bcf3-e2f1f75ca244"
     }
   ],
   "vars": {
