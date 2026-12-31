@@ -3,7 +3,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const fmt=v=>v?new Date(v).toLocaleString("en-PH",{timeZone:"Asia/Manila",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"—";
 const api=async p=>{const r=await fetch(p,{cache:"no-store"});if(!r.ok)throw Object.assign(new Error(),{status:r.status});return r.json();};
 const LABEL={active:"Active",pending:"For Verification",closed:"Closed",unverified:"Unverified"};
-const badge=i=>`<span class="badge ${esc(i.classification)}">${esc(LABEL[i.classification])} · ${esc(i.current_status??i.status)}</span>`;
+const badge=i=>`<span class="badge ${esc(i.classification)}">${esc(LABEL[i.classification])} · ${esc(i.current_status??i.status)}${i.classification==="unverified"&&!/negative|false/i.test(i.current_status??i.status)?" (needs review)":""}</span>`;
 const card=i=>`<a class="card ${esc(i.classification)}" href="/incident/${esc(i.id)}">${badge(i)}<h2>${esc(i.location)}</h2><p>Source time: ${esc(i.source_timestamp||"not provided")}<br>Last change observed: ${esc(fmt(i.last_seen_at))}</p></a>`;
 const PAGES={"/alerts":["Alerts","alerts","Reports with a change observed in the last 24 hours, excluding For Verification."],
 "/verification":["Verification","pending","Reports TXTFIRE lists For Verification. Not confirmed fires."],
@@ -19,11 +19,12 @@ async function render(){
     const {counts,system:s}=await api("/api/summary");
     const state=s.status==="error"?"Source unavailable":s.status!=="online"?"Waiting for source":s.stale?"Data stale":"Source online";
     $("#source").textContent=state;$("#source").className=state==="Source online"?"ok":"warn";
-    const warn=s.stale?`<p class="notice">Data may be out of date. Last successful check: ${esc(fmt(s.lastSuccess))}.</p>`:"";
+    const OUT={new:"New updates collected",unchanged:"No new updates",failed:"Collection failed",incomplete:"Incomplete extraction"};
+    const warn=(s.status==="error"?`<p class="notice">${esc(OUT[s.outcome]||"Collection failed")}. Records shown are from earlier collections.</p>`:"")+(s.stale?`<p class="notice">Data may be out of date. Last successful check: ${esc(fmt(s.lastSuccess))}.</p>`:"");
     if(path==="/"){
       const d=await api("/api/incidents?view=latest");
-      show(`<h1>Dashboard</h1>${warn}<div class="stats">${[["active","/alerts"],["pending","/verification"],["closed","/history"]].map(([k,h])=>`<a class="${k}" href="${h}"><strong>${+counts[k]}</strong>${LABEL[k]}</a>`).join("")}</div>
-<p>Last successful check: ${esc(fmt(s.lastSuccess))}<br>Last attempt: ${esc(fmt(s.lastCheck))}<br>Source polled every ${+s.poll} seconds (PHT)</p><h2>Latest alerts</h2>${list({items:d.items.slice(0,5)},"No source records stored yet.")}`);
+      show(`<h1>Dashboard</h1>${warn}<div class="stats">${[["active","/alerts"],["pending","/verification"],["closed","/history"]].map(([k,h])=>`<a class="${k}" href="${h}"><strong>${s.lastSuccess?+counts[k]:"—"}</strong>${LABEL[k]}</a>`).join("")}</div>
+<p>Last successful check: ${esc(fmt(s.lastSuccess))}<br>Last attempt: ${esc(fmt(s.lastCheck))}<br>Last result: ${esc(OUT[s.outcome]||"—")}${s.skipped?`, ${+s.skipped} unreadable fragments skipped`:""}<br>Source polled every ${+s.poll} seconds (PHT)</p><h2>Latest alerts</h2>${list({items:d.items.slice(0,5)},"No source records stored yet.")}`);
     }else if(PAGES[path]){
       const [title,view,note]=PAGES[path],d=await api(`/api/incidents?view=${view}&page=${page}`);
       show(`<h1>${title}</h1><p>${note}</p>${warn}${list(d,"No records to show.")}<div class="pager">${page>1?`<a href="${path}?page=${page-1}">← Newer</a>`:""}${d.more?`<a href="${path}?page=${page+1}">Older →</a>`:""}</div>`);

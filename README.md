@@ -5,7 +5,9 @@ Monitoring view of TXTFIRE (https://txtfire.net/alerts-2/). It never verifies, e
 `/`, `/alerts`, `/verification`, `/history`, `/settings`, `/incident/:id`. API: `/api/summary`, `/api/incidents?view=latest|alerts|pending|history&page=N`, `/api/incident?id=`.
 
 ## Data flow
-Cron (every minute) → fetch (ETag/Last-Modified) → `src/parser.js` → D1. The browser reads D1 only, refreshing every 15 s. Data is "stale" after 5 poll intervals without success.
+Cron (every minute) → Cloudflare Browser Run (`@cloudflare/puppeteer`, `BROWSER` binding) renders the public page → visible Time/Type/Alert table, first 25 rows → `src/parser.js` → D1. News rows are dropped. There is no HTTP-fetch fallback.
+
+Requires Browser Run; plan on Workers Paid. A browser is launched and closed each minute. Estimate at about 8 s per run: 96 browser hours a month, 10 included, then $0.09/hour (about $8). Check current pricing.
 
 ## Status and identity
 Fire Out = closed; For Verification = pending; Negative/False Alarm and unrecognised wording = unverified; alarms, under control and fire types = active. Source wording is kept. Updates link only when location wording is identical, the incident is open and source times are within 6 h.
@@ -22,6 +24,9 @@ Single column cards, bottom nav with safe-area padding, sidebar from 768px.
 
 Security headers are in `public/_headers`. Local tests: `node --test test/*.mjs` (Node 22+).
 
-## Unverified / limitations
-- The live raw HTML was not inspected; the parser is based on a search snapshot of the page's text. `/alerts-2/` returned no readable text to a non-JavaScript fetch. If rows are loaded by script rather than HTML or a TXTFIRE iframe, polling will report an error until `SOURCE_URL` or the parser is changed.
-- Confirm TXTFIRE permits one-minute automated polling.
+## Limitations
+- The browser scraper has not been run against the live site.
+- Long source rows are cut off; an unreadable last fragment is skipped and counted.
+- Changed spelling of a location creates a separate record rather than risking a wrong merge. The same wording within 6 h may still join two real incidents.
+- Unfamiliar statuses are kept as written and marked "needs review".
+- The site may block automated browsers; this is reported, never bypassed. Confirm TXTFIRE permits one-minute polling.

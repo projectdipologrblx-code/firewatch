@@ -1,8 +1,3 @@
-const ENT={nbsp:" ",amp:"&",quot:'"',apos:"'",lt:"<",gt:">"};
-const clean=v=>v.replace(/<(script|style)[\s\S]*?<\/\1>/gi," ").replace(/<[^>]+>/g," ")
- .replace(/&(#x?[0-9a-f]+|\w+);/gi,(m,e)=>e[0]==="#"?String.fromCodePoint(e[1].toLowerCase()==="x"?parseInt(e.slice(2),16):+e.slice(1)):ENT[e.toLowerCase()]??m)
- .replace(/\s+/g," ").trim();
-
 export function classifyStatus(s){
   if(/fire out/i.test(s))return "closed";
   if(/for verification/i.test(s))return "pending";
@@ -11,30 +6,26 @@ export function classifyStatus(s){
 }
 export const normalizeKey=v=>v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 
-// Row format: time | type | "Fire Alert!->location : status[->location : status]"
-export function parseSourceHtml(html,sourceUrl){
-  const out=[];
-  for(const [,row] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){
-    const cells=[...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>clean(m[1]));
-    const alert=cells.find(c=>/fire alert!/i.test(c));
-    if(!alert)continue;
-    const time=cells.find(c=>/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(c))||null;
-    for(const part of alert.replace(/^.*?fire alert!\s*/i,"").split("->")){
-      const i=part.lastIndexOf(" : ");
-      if(i<0)continue;
-      const location=part.slice(0,i).trim(),status=part.slice(i+3).trim();
-      if(location&&status)out.push({sourceKey:normalizeKey(location),sourceTimestamp:time,location,status,
-        classification:classifyStatus(status),category:"Fire",rawText:alert,sourceUrl});
-    }
+// The source separates location and status with ":", "/" or only a space.
+const KNOWN=/^(.+?)(?:\s*[:/]\s*|\s+)((?:for verification|fire out|negative alarm|false alarm|positive alarm|fire under control|(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|general) alarm|task force \w+|(?:rubbish|grass|electrical|vehicular|structural) fire)(?: & fire out)?)$/i;
+
+export function parseRows(rows){
+  const items=[];let skipped=0;
+  for(const {time,type,alert} of rows){
+    if(/news/i.test(type)||!/fire alert!/i.test(alert))continue;
+    const sourceTimestamp=/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(time)?time:null;
+    const parts=alert.replace(/^.*?fire alert!/i,"").split(/->|\n/).map(p=>p.trim()).filter(Boolean);
+    parts.forEach((part,n)=>{
+      let m=part.match(KNOWN);
+      // Long rows are cut off by the source, so an unrecognised final fragment is not trusted.
+      if(!m&&!(alert.length>=140&&n===parts.length-1))m=part.match(/^(.+):\s*(.+)$/);
+      if(!m){skipped++;return;}
+      const location=m[1].trim(),status=m[2].trim();
+      items.push({sourceKey:normalizeKey(location),sourceTimestamp,location,status,
+        classification:classifyStatus(status),category:"Fire",rawText:alert});
+    });
   }
   // oldest first so status transitions replay in order
-  return out.sort((a,b)=>String(a.sourceTimestamp).localeCompare(String(b.sourceTimestamp)));
-}
-
-// Only follow frames hosted by TXTFIRE itself.
-export function frameUrls(html,base){
-  return [...html.matchAll(/<iframe\b[^>]*?\ssrc=["']([^"']+)["']/gi)].flatMap(m=>{
-    try{const u=new URL(m[1].replace(/&amp;/g,"&"),base);
-      return u.protocol==="https:"&&/(^|\.)txtfire\.net$/.test(u.hostname)?[u.href]:[];}catch{return [];}
-  }).slice(0,3);
+  items.sort((a,b)=>String(a.sourceTimestamp).localeCompare(String(b.sourceTimestamp)));
+  return {items,skipped};
 }

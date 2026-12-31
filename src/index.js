@@ -1,12 +1,10 @@
-import {parseSourceHtml,frameUrls} from "./parser.js";
+import {parseRows} from "./parser.js";
 
 const now=()=>new Date().toISOString();
 const json=(d,status=200)=>new Response(JSON.stringify(d),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
 const q=(env,sql,...a)=>env.DB.prepare(sql).bind(...a);
 const put=(env,k,v)=>q(env,"INSERT INTO system_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",k,String(v),now()).run();
 const allState=async env=>Object.fromEntries((await q(env,"SELECT key,value FROM system_state").all()).results.map(r=>[r.key,r.value]));
-const UA={"user-agent":"FireWatchPH/0.2 (+source-monitoring)"};
-const get=(url,h={})=>fetch(url,{headers:{...UA,...h},signal:AbortSignal.timeout(20000)});
 // Same wording, still open, within 6 h of source time: treated as the same incident (heuristic).
 const GAP=6*36e5;
 const time=t=>t?Date.parse(t.replace(" ","T")+"+08:00"):NaN;
@@ -32,41 +30,30 @@ async function save(env,item){
   return 1;
 }
 
-export async function pollSource(env){
-  const s=await allState(env),url=env.SOURCE_URL||"https://txtfire.net/alerts-2/";
+const browserScrape=async env=>(await import("./scraper.js")).scrapeRows(env);
+
+export async function pollSource(env,scrape=browserScrape){
+  const s=await allState(env);
   if(Date.parse(s.retry_after)>Date.now())return {skipped:true};
   await put(env,"last_check_at",now());
   try{
-    const h={};
-    if(s.etag)h["if-none-match"]=s.etag;
-    if(s.last_modified)h["if-modified-since"]=s.last_modified;
-    const res=await get(url,h);
+    const {items,skipped}=parseRows(await scrape(env));
+    if(!items.length)throw Object.assign(new Error("No recognizable fire alerts; previous data preserved"),{incomplete:true});
     let count=0;
-    if(res.status!==304){
-      if(res.status===429||res.status===503){
-        const r=res.headers.get("retry-after"),ms=+r?+r*1000:Date.parse(r)-Date.now();
-        await put(env,"retry_after",new Date(Date.now()+Math.min(ms>0?ms:3e5,36e5)).toISOString());
-      }
-      if(!res.ok)throw new Error(`Source returned HTTP ${res.status}`);
-      const html=await res.text();
-      let items=parseSourceHtml(html,url);
-      const direct=items.length>0;
-      for(const f of direct?[]:frameUrls(html,url)){
-        const r=await get(f);
-        if(r.ok&&(items=parseSourceHtml(await r.text(),f)).length)break;
-      }
-      if(!items.length)throw new Error("No recognizable fire alert rows; previous data preserved");
-      for(const item of items)count+=await save(env,item);
-      // validators of a wrapper page say nothing about framed content
-      await put(env,"etag",direct?res.headers.get("etag")||"":"");
-      await put(env,"last_modified",direct?res.headers.get("last-modified")||"":"");
-    }
+    for(const item of items)count+=await save(env,{...item,sourceUrl:env.SOURCE_URL});
     await put(env,"last_success_at",now());
     await put(env,"source_status","online");
+    await put(env,"last_outcome",count?"new":"unchanged");
+    await put(env,"skipped_fragments",skipped);
     await put(env,"last_error","");
-    return {count};
+    return {count,skipped};
   }catch(e){
+    if(e.httpStatus===429||e.httpStatus===503){
+      const ms=+e.retryAfter*1000||3e5;
+      await put(env,"retry_after",new Date(Date.now()+Math.min(ms,36e5)).toISOString());
+    }
     await put(env,"source_status","error");
+    await put(env,"last_outcome",e.incomplete?"incomplete":"failed");
     await put(env,"last_error",String(e.message||e).slice(0,200));
     throw e;
   }
@@ -80,7 +67,7 @@ export async function api(url,env){
     const s=await allState(env),counts={active:0,pending:0,closed:0,unverified:0};
     for(const r of (await q(env,"SELECT classification c,COUNT(*) n FROM incidents GROUP BY 1").all()).results)counts[r.c]=r.n;
     const poll=+env.POLL_INTERVAL_SECONDS||60;
-    return json({counts,system:{status:s.source_status||"never_checked",lastCheck:s.last_check_at,lastSuccess:s.last_success_at,error:s.last_error,poll,
+    return json({counts,system:{status:s.source_status||"never_checked",lastCheck:s.last_check_at,lastSuccess:s.last_success_at,error:s.last_error,outcome:s.last_outcome,skipped:+s.skipped_fragments||0,poll,
       stale:!s.last_success_at||Date.now()-Date.parse(s.last_success_at)>poll*5000}});
   }
   if(p==="/api/incidents"){
