@@ -1,9 +1,10 @@
 {
   "name": "fire-watch-ph",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Text-first Philippine fire alert monitoring dashboard",
   "scripts": {
+    "build:css": "tailwindcss -i ./src/styles.css -o ./public/app.css --minify",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:create": "wrangler d1 create fire-watch-ph",
@@ -13,6 +14,8 @@
     "@cloudflare/puppeteer": "^1.0.0"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.0.0",
+    "tailwindcss": "^4.3.0",
+    "@tailwindcss/cli": "^4.3.0"
   }
 }

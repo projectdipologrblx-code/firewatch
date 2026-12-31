@@ -1,0 +1,60 @@
+@import "tailwindcss" source(none);
+@source "../public/app.js";
+@source "../public/index.html";
+@theme {
+  --color-night:#050d20; --color-navy:#0a1a38; --color-edge:#1d3a6b; --color-mist:#a9bddc;
+  --color-signal:#3b9dff; --color-active:#ff4d63; --color-pending:#ffbb33; --color-closed:#2bdc8c; --color-unverified:#9aa8c2;
+  --font-display:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+}
+@layer base {
+  :root{color-scheme:dark}
+  body{@apply bg-night text-white font-sans wrap-anywhere;background-image:radial-gradient(90rem 40rem at 85% -10%,#12408a66,transparent),linear-gradient(#07132b,#050d20);background-attachment:fixed}
+  h1{@apply font-display text-3xl font-bold mb-2} h2{@apply font-display text-xl font-bold} p{@apply text-mist}
+  a:focus-visible,input:focus-visible{@apply outline-3 outline-offset-2 outline-signal}
+  main a:not([class]){@apply text-signal underline}
+}
+@layer components {
+  .skip{@apply sr-only focus:not-sr-only focus:fixed focus:z-10 focus:bg-signal focus:text-night focus:p-3}
+  .top{@apply sticky top-0 z-4 flex justify-between items-center gap-2 px-4 py-2 bg-night/90 backdrop-blur border-b border-edge;padding-top:max(.5rem,env(safe-area-inset-top))}
+  .brand{@apply font-display font-bold text-xl min-h-11 flex items-center gap-1} .brand b{@apply text-pending}
+  #source{@apply text-xs font-bold rounded-full border px-3 py-1 border-current flex items-center gap-2}
+  #source::before,.pip{content:"";@apply size-2 rounded-full bg-current}
+  .online{@apply text-closed} .updating{@apply text-signal} .offline{@apply text-pending}
+  .online::before,.updating::before{@apply animate-pulse}
+  nav{@apply fixed z-4 bottom-0 inset-x-0 grid grid-cols-5 bg-night border-t border-edge;padding-bottom:env(safe-area-inset-bottom)}
+  nav a{@apply flex flex-col items-center justify-center min-h-15 text-xs text-mist active:scale-95 transition}
+  nav svg{@apply size-5} nav a[aria-current]{@apply text-white bg-navy shadow-[inset_0_3px_var(--color-signal)]}
+  main{@apply max-w-6xl mx-auto p-4 pb-24 outline-none}
+  .enter{animation:enter .25s ease-out}
+  .hero{@apply relative overflow-hidden rounded-3xl border border-edge p-5 min-h-52 bg-linear-to-br from-[#123d86] via-navy to-night}
+  .hero>div{@apply relative z-1 max-w-[75%]} .hero h1{@apply text-4xl}
+  .radar{@apply absolute -right-16 -top-4 size-60 rounded-full border border-signal/40 opacity-60;background:repeating-radial-gradient(circle,transparent 0 29px,#3b9dff40 30px)}
+  .online+.radar::after,.radar.on::after{content:"";@apply absolute inset-0 rounded-full animate-[spin_6s_linear_infinite];background:conic-gradient(#3b9dff80,transparent 70deg)}
+  .stats{@apply grid grid-cols-3 gap-2 my-3}
+  .stat{@apply rounded-2xl border border-current/40 bg-linear-to-b from-current/20 to-navy p-3 text-xs transition hover:-translate-y-0.5 active:scale-95}
+  .stat strong{@apply block font-display text-4xl tabular-nums}
+  .active{--tone:var(--color-active)} .pending{--tone:var(--color-pending)} .closed{--tone:var(--color-closed)} .unverified{--tone:var(--color-unverified)}
+  .stat,.badge{color:var(--tone)}
+  .badge{@apply inline-flex items-center gap-1.5 rounded-full border border-current/50 bg-current/10 px-2.5 py-0.5 text-xs font-bold}
+  .grid-cards{@apply grid gap-3 md:grid-cols-2 my-3}
+  .card{@apply block rounded-2xl border border-edge bg-navy p-4 transition hover:-translate-y-0.5 hover:border-signal active:scale-[.99];border-left:5px solid var(--tone)}
+  .card.active{@apply bg-linear-to-r from-active/15 to-navy} .card.pending{@apply border-dashed} .card.unverified{@apply bg-night}
+  .card h2{@apply mt-2} .card q{@apply block text-base} dl{@apply grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs mt-3} dt{@apply text-mist}
+  .split{@apply grid gap-4 lg:grid-cols-[2fr_1fr] items-start}
+  .panel{@apply rounded-2xl border border-edge bg-navy/60 p-4}
+  .band{@apply rounded-2xl border-2 border-dashed border-pending/60 bg-pending/10 p-4 mb-3}
+  .tools{@apply flex flex-wrap gap-2 my-3} .tools input{@apply w-full md:w-72 rounded-xl border border-edge bg-navy px-4 min-h-11}
+  .chip{@apply rounded-full border border-edge px-4 min-h-11 inline-flex items-center text-sm} .chip[aria-current]{@apply bg-signal text-night font-bold border-signal}
+  .line{@apply border-l-2 border-edge ml-2 pl-5 my-3 space-y-3}
+  .line>*{@apply relative} .line>*::before{content:"";@apply absolute -left-[27px] top-5 size-3 rounded-full ring-4 ring-night;background:var(--tone)}
+  .notice{@apply rounded-xl border border-pending bg-pending/10 text-pending p-3 my-3}
+  .empty{@apply rounded-2xl border border-edge bg-navy/60 text-center p-4 py-10 col-span-full}
+  .skeleton{@apply h-32 rounded-2xl bg-navy animate-pulse mb-3}
+}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}}
+@media(min-width:768px){
+  nav{@apply flex flex-col right-auto w-40 border-t-0 border-r;top:61px}
+  nav a{@apply flex-row justify-start gap-3 pl-5 min-h-12 text-sm}
+  main{@apply ml-40 pb-8;max-width:none} #view{@apply max-w-5xl mx-auto}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

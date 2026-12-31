@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "browser": { "binding": "BROWSER" },
   "workers_dev": true,
+  "build": { "command": "npm run build:css" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

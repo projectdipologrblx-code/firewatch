@@ -1,8 +1,8 @@
-# Fire Watch PH 0.2.0
+# Fire Watch PH 0.3.0
 Monitoring view of TXTFIRE (https://txtfire.net/alerts-2/). It never verifies, edits or closes incidents.
 
 ## Routes
-`/`, `/alerts`, `/verification`, `/history`, `/settings`, `/incident/:id`. API: `/api/summary`, `/api/incidents?view=latest|alerts|pending|history&page=N`, `/api/incident?id=`.
+`/`, `/alerts`, `/verification`, `/history`, `/settings`, `/incident/:id`. API: `/api/summary`, `/api/incidents?view=latest|alerts|pending|history&status=&q=&page=N`, `/api/incident?id=`.
 
 ## Data flow
 Cron (every minute) → Cloudflare Browser Run (`@cloudflare/puppeteer`, `BROWSER` binding) renders the public page → visible Time/Type/Alert table, first 25 rows → `src/parser.js` → D1. News rows are dropped. There is no HTTP-fetch fallback.
@@ -14,6 +14,9 @@ Fire Out = closed; For Verification = pending; Negative/False Alarm and unrecogn
 
 ## Mobile
 Single column cards, bottom nav with safe-area padding, sidebar from 768px.
+
+## Styling
+Tailwind CSS v4. Source: `src/styles.css`; output: `public/app.css` (generated, not committed). `wrangler dev` and `wrangler deploy` run `npm run build:css` automatically. The old `public/styles.css` is unused and can be deleted.
 
 ## Deploy
 1. `npm install`

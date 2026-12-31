@@ -1,4 +1,5 @@
 node_modules/
+public/app.css
 .wrangler/
 .dev.vars
 .env*

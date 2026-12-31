@@ -75,7 +75,14 @@ export async function api(url,env){
     const page=Math.min(Math.max(parseInt(url.searchParams.get("page"))||1,1),1000);
     // "currently relevant" alerts: observed within the last 24 h
     const args=where.includes("?")?[new Date(Date.now()-864e5).toISOString()]:[];
-    const {results}=await q(env,`SELECT * FROM incidents WHERE ${where} ORDER BY last_seen_at DESC,rowid DESC LIMIT 21 OFFSET ?`,...args,(page-1)*20).all();
+    let filter=where;
+    const status=url.searchParams.get("status"),text=(url.searchParams.get("q")||"").trim().slice(0,80);
+    if(["active","pending","closed","unverified"].includes(status)){filter+=" AND classification=?";args.push(status);}
+    if(text){
+      const like=`%${text.replace(/[\\%_]/g,"\\$&")}%`;
+      filter+=" AND (location LIKE ? ESCAPE '\\' OR current_status LIKE ? ESCAPE '\\')";args.push(like,like);
+    }
+    const {results}=await q(env,`SELECT * FROM incidents WHERE ${filter} ORDER BY last_seen_at DESC,rowid DESC LIMIT 21 OFFSET ?`,...args,(page-1)*20).all();
     return json({items:results.slice(0,20),page,more:results.length>20});
   }
   if(p==="/api/incident"){
