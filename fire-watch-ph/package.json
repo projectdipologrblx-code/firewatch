@@ -1,0 +1,15 @@
+{
+  "name": "fire-watch-ph",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Text-first Philippine fire alert monitoring dashboard",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create fire-watch-ph",
+    "db:apply": "wrangler d1 execute fire-watch-ph --remote --file=./schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
