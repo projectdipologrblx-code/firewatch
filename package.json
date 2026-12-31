@@ -5,6 +5,7 @@
   "description": "Text-first Philippine fire alert monitoring dashboard",
   "scripts": {
     "build:css": "tailwindcss -i ./src/styles.css -o ./public/app.css --minify",
+    "build": "npm run build:css",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:create": "wrangler d1 create fire-watch-ph",
