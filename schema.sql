@@ -48,3 +48,23 @@ INSERT OR IGNORE INTO system_state(key, value, updated_at)
 VALUES ('source_status', 'never_checked', datetime('now'));
 CREATE INDEX IF NOT EXISTS idx_incidents_key ON incidents(source_key,last_seen_at DESC);
 CREATE INDEX IF NOT EXISTS idx_incidents_seen ON incidents(last_seen_at DESC);
+
+-- 0.4.0: which incidents each source row listed (used to group parent alerts). Additive only.
+CREATE TABLE IF NOT EXISTS alerts (
+  id TEXT PRIMARY KEY,
+  source_timestamp TEXT,
+  raw_text TEXT NOT NULL,
+  unreadable INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alert_items (
+  alert_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  incident_id TEXT NOT NULL,
+  location TEXT NOT NULL,
+  status TEXT NOT NULL,
+  PRIMARY KEY (alert_id, position),
+  FOREIGN KEY (alert_id) REFERENCES alerts(id),
+  FOREIGN KEY (incident_id) REFERENCES incidents(id)
+);
+CREATE INDEX IF NOT EXISTS idx_alert_items_incident ON alert_items(incident_id);

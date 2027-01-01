@@ -25,3 +25,34 @@ test("search and status filters",async()=>{
   assert.equal(await get("status=pending"),1);
   assert.equal(await get("q=%25"),0);
 });
+test("parent alerts keep every listed incident, including repeated wording",async()=>{
+  const get=async s=>(await api(new URL("http://x/api/incidents?group=1&"+s),env)).json();
+  const {groups}=await get("view=history");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM alerts").get().n,2);
+  assert.equal(groups.find(g=>g.source_timestamp==="2027-01-01 00:56:22").items.length,3);
+  // A later row that only repeats known wording writes no observation but is still grouped.
+  const before=count();
+  await pollSource(env,async()=>[row("01:13:00","Fire Alert!->Namayan Mandaluyong : Rubbish Fire\n->Matambong Quezon City : For Verification"),...rows]);
+  assert.deepEqual(count(),before);
+  const latest=(await get("view=history&q=namayan")).groups[0];
+  assert.equal(latest.source_timestamp,"2027-01-01 01:13:00");
+  assert.deepEqual(latest.items.map(i=>i.location_display),["Namayan, Mandaluyong","Matambong, Quezon City"]);
+});
+test("formatted search, unchanged originals, collection failure is not a website failure",async()=>{
+  const items=(await (await api(new URL("http://x/api/incidents?view=history&q="+encodeURIComponent("Matambong, Quezon City")),env)).json()).items;
+  assert.equal(items.length,1);
+  assert.equal(items[0].location,"matambong quezon city"); // first-seen source wording, untouched
+  assert.equal(items[0].location_display,"Matambong, Quezon City");
+  await assert.rejects(pollSource(env,async()=>{throw new Error("blocked")}));
+  const d=await (await api(new URL("http://x/api/summary"),env)).json();
+  assert.equal(d.site.status,"online");
+  assert.equal(d.system.status,"error");
+  db.prepare("UPDATE system_state SET value=? WHERE key='last_check_at'").run(new Date(Date.now()-36e5).toISOString());
+  assert.equal((await (await api(new URL("http://x/api/summary"),env)).json()).site.status,"degraded");
+});
+test("collection and grouping still work before the new tables are applied",async()=>{
+  db.exec("DROP TABLE alert_items;DROP TABLE alerts");
+  await pollSource(env,async()=>rows);
+  const d=await (await api(new URL("http://x/api/incidents?view=history&group=1"),env)).json();
+  assert.equal(d.groups.length,3);
+});

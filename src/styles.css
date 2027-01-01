@@ -1,60 +1,164 @@
 @import "tailwindcss" source(none);
 @source "../public/app.js";
 @source "../public/index.html";
+
+/* Design tokens */
 @theme {
-  --color-night:#050d20; --color-navy:#0a1a38; --color-edge:#1d3a6b; --color-mist:#a9bddc;
-  --color-signal:#3b9dff; --color-active:#ff4d63; --color-pending:#ffbb33; --color-closed:#2bdc8c; --color-unverified:#9aa8c2;
+  --color-night:#040b1c; --color-navy:#0a1a3a; --color-raised:#102a58; --color-edge:#22457c; --color-mist:#b3c6e8;
+  --color-signal:#3b9dff; --color-cyan:#38e1ff;
+  --color-active:#ff5c72; --color-pending:#ffbb33; --color-closed:#2bdc8c; --color-unverified:#a5b3cc;
   --font-display:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --radius-card:1.125rem;
+  --shadow-card:0 10px 30px -12px #000a, inset 0 1px 0 #ffffff14;
+  --animate-enter:enter .3s ease-out;
 }
+
 @layer base {
   :root{color-scheme:dark}
-  body{@apply bg-night text-white font-sans wrap-anywhere;background-image:radial-gradient(90rem 40rem at 85% -10%,#12408a66,transparent),linear-gradient(#07132b,#050d20);background-attachment:fixed}
-  h1{@apply font-display text-3xl font-bold mb-2} h2{@apply font-display text-xl font-bold} p{@apply text-mist}
-  a:focus-visible,input:focus-visible{@apply outline-3 outline-offset-2 outline-signal}
-  main a:not([class]){@apply text-signal underline}
+  body{@apply bg-night text-white font-sans wrap-anywhere min-h-screen}
+  h1{@apply font-display text-3xl font-bold leading-tight} h2{@apply font-display text-xl font-bold} h3{@apply font-display text-xl font-bold leading-snug} p{@apply text-mist}
+  a:focus-visible,button:focus-visible,input:focus-visible{@apply outline-3 outline-offset-2 outline-cyan}
+  main a:not([class]){@apply text-cyan underline}
+  h3 a{text-decoration:none!important;color:#fff!important}
+  ul{@apply list-disc pl-5 space-y-1 text-mist}
 }
+
 @layer components {
-  .skip{@apply sr-only focus:not-sr-only focus:fixed focus:z-10 focus:bg-signal focus:text-night focus:p-3}
-  .top{@apply sticky top-0 z-4 flex justify-between items-center gap-2 px-4 py-2 bg-night/90 backdrop-blur border-b border-edge;padding-top:max(.5rem,env(safe-area-inset-top))}
-  .brand{@apply font-display font-bold text-xl min-h-11 flex items-center gap-1} .brand b{@apply text-pending}
-  #source{@apply text-xs font-bold rounded-full border px-3 py-1 border-current flex items-center gap-2}
-  #source::before,.pip{content:"";@apply size-2 rounded-full bg-current}
-  .online{@apply text-closed} .updating{@apply text-signal} .offline{@apply text-pending}
-  .online::before,.updating::before{@apply animate-pulse}
-  nav{@apply fixed z-4 bottom-0 inset-x-0 grid grid-cols-5 bg-night border-t border-edge;padding-bottom:env(safe-area-inset-bottom)}
-  nav a{@apply flex flex-col items-center justify-center min-h-15 text-xs text-mist active:scale-95 transition}
-  nav svg{@apply size-5} nav a[aria-current]{@apply text-white bg-navy shadow-[inset_0_3px_var(--color-signal)]}
-  main{@apply max-w-6xl mx-auto p-4 pb-24 outline-none}
-  .enter{animation:enter .25s ease-out}
-  .hero{@apply relative overflow-hidden rounded-3xl border border-edge p-5 min-h-52 bg-linear-to-br from-[#123d86] via-navy to-night}
-  .hero>div{@apply relative z-1 max-w-[75%]} .hero h1{@apply text-4xl}
-  .radar{@apply absolute -right-16 -top-4 size-60 rounded-full border border-signal/40 opacity-60;background:repeating-radial-gradient(circle,transparent 0 29px,#3b9dff40 30px)}
-  .online+.radar::after,.radar.on::after{content:"";@apply absolute inset-0 rounded-full animate-[spin_6s_linear_infinite];background:conic-gradient(#3b9dff80,transparent 70deg)}
-  .stats{@apply grid grid-cols-3 gap-2 my-3}
-  .stat{@apply rounded-2xl border border-current/40 bg-linear-to-b from-current/20 to-navy p-3 text-xs transition hover:-translate-y-0.5 active:scale-95}
-  .stat strong{@apply block font-display text-4xl tabular-nums}
+  .skip{@apply sr-only focus:not-sr-only focus:fixed focus:z-20 focus:bg-signal focus:text-night focus:p-3}
+  .ico{@apply inline-block size-4 shrink-0}
+
+  /* Animated background: transform and opacity only, never blocks input */
+  .bg{@apply fixed inset-0 -z-10 overflow-hidden pointer-events-none;background:linear-gradient(170deg,#0a1c42,#040b1c 55%,#06122b)}
+  .bg>*,.dots i{position:absolute}
+  .aurora{@apply rounded-full;width:90vmax;height:90vmax;animation:drift 26s ease-in-out infinite alternate}
+  .a1{top:-45vmax;right:-30vmax;background:radial-gradient(closest-side,#1d63d870,transparent)}
+  .a2{bottom:-50vmax;left:-35vmax;background:radial-gradient(closest-side,#0fb5c945,transparent);animation-duration:34s;animation-direction:alternate-reverse}
+  .grid-floor{left:-40px;right:-40px;top:-40px;bottom:-40px;background:linear-gradient(#3b9dff17 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,#3b9dff17 1px,transparent 1px) 0 0/40px 40px;mask-image:linear-gradient(transparent,#000 70%);animation:pan 8s linear infinite}
+  .sweep{width:130vmin;height:130vmin;right:-55vmin;top:18vh;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 10vmin,#38e1ff1c calc(10vmin + 1px),transparent calc(10vmin + 2px))}
+  .sweep i{@apply absolute inset-0 rounded-full;background:conic-gradient(#38e1ff2b,transparent 55deg);animation:spin 14s linear infinite}
+  .trail{left:0;height:1px;width:45vw;background:linear-gradient(90deg,transparent,#38e1ffaa,transparent);animation:trail 11s linear infinite;opacity:0}
+  .t1{top:22%} .t2{top:68%;animation-delay:5.5s;animation-duration:15s}
+  .dots i{width:4px;height:4px;border-radius:50%;background:#7fd8ff;box-shadow:0 0 10px 2px #38e1ff88;opacity:0;animation:float 14s ease-in-out infinite}
+  .dots i:nth-child(1){left:8%;top:80%} .dots i:nth-child(2){left:22%;top:35%;animation-delay:2s} .dots i:nth-child(3){left:37%;top:66%;animation-delay:6s} .dots i:nth-child(4){left:51%;top:18%;animation-delay:4s}
+  .dots i:nth-child(5){left:64%;top:84%;animation-delay:9s} .dots i:nth-child(6){left:76%;top:48%;animation-delay:1s} .dots i:nth-child(7){left:88%;top:72%;animation-delay:7s} .dots i:nth-child(8){left:93%;top:25%;animation-delay:11s}
+  .paused .bg *{animation-play-state:paused!important}
+
+  /* Header and navigation */
+  .top{@apply sticky top-0 z-10 flex justify-between items-center gap-2 px-4 py-2 bg-night/85 backdrop-blur border-b border-edge/70;padding-top:max(.5rem,env(safe-area-inset-top))}
+  .brand{@apply font-display font-bold text-xl min-h-11 flex items-center gap-2} .brand img{@apply size-9} .brand b,.hero h1 b{@apply text-pending}
+  .site{@apply grid grid-cols-[auto_auto] items-center gap-x-2 rounded-full border border-current/50 bg-current/10 px-3 py-1 text-unverified}
+  .site::before{content:"";@apply row-span-2 size-2.5 rounded-full bg-current}
+  .site small{@apply text-[10px] leading-none text-mist} .site strong{@apply col-start-2 text-xs leading-tight tracking-wider}
+  .site.online{@apply text-closed} .site.degraded{@apply text-pending} .site.offline{@apply text-active}
+  .site.online::before{animation:beat 2.4s ease-out infinite}
+  nav{@apply fixed z-10 bottom-0 inset-x-0 grid grid-cols-5 gap-1 px-1 bg-night/95 border-t border-edge/70;padding-bottom:env(safe-area-inset-bottom)}
+  nav a{@apply relative flex flex-col items-center justify-center gap-0.5 min-h-16 text-xs text-mist rounded-xl transition active:scale-95 hover:text-white}
+  nav svg{@apply size-6} nav a[aria-current]{@apply text-white bg-linear-to-b from-signal/30 to-transparent shadow-[inset_0_3px_var(--color-cyan)]}
+  main{@apply max-w-6xl mx-auto p-4 pb-28 outline-none}
+  .enter{animation:var(--animate-enter)}
+
+  /* Hero */
+  .hero{@apply relative overflow-hidden rounded-3xl border border-edge p-5 mb-3 shadow-card;background:linear-gradient(135deg,#1650ad,#0c2352 48%,#081634)}
+  .hero::after{content:"";@apply absolute inset-x-0 bottom-0 h-0.5;background:linear-gradient(90deg,transparent,#38e1ff,#ff5c72,transparent)}
+  .hero-text{@apply relative z-1 max-w-[82%] md:max-w-[65%]} .hero h1{@apply text-[2rem] md:text-5xl my-1 whitespace-nowrap}
+  .hero-pills{@apply flex flex-wrap gap-2 mt-3}
+  .eyebrow{@apply text-[11px] font-bold uppercase tracking-[.14em] text-cyan}
+  .radar{@apply absolute -right-20 top-1/2 -mt-32 size-64 md:right-6 rounded-full border border-cyan/40;background:repeating-radial-gradient(circle,transparent 0 30px,#38e1ff33 31px,transparent 32px)}
+  .radar.on::after{content:"";@apply absolute inset-0 rounded-full;background:conic-gradient(#38e1ff80,transparent 75deg);animation:spin 6s linear infinite}
+  .radar i{@apply absolute size-2 rounded-full bg-cyan;opacity:0} .radar.on i{animation:blip 6s ease-out infinite}
+  .radar i:nth-child(1){left:28%;top:30%;animation-delay:5s} .radar i:nth-child(2){left:40%;top:72%;animation-delay:3.6s} .radar i:nth-child(3){left:66%;top:40%;animation-delay:1.2s}
+  .pill{@apply inline-flex items-center gap-1.5 rounded-full border border-current/45 bg-night/50 px-3 py-1 text-xs font-bold capitalize}
+  .pill.good{@apply text-closed} .pill.warn{@apply text-pending} .pill.info{@apply text-cyan}
+
+  /* Status colours */
   .active{--tone:var(--color-active)} .pending{--tone:var(--color-pending)} .closed{--tone:var(--color-closed)} .unverified{--tone:var(--color-unverified)}
-  .stat,.badge{color:var(--tone)}
-  .badge{@apply inline-flex items-center gap-1.5 rounded-full border border-current/50 bg-current/10 px-2.5 py-0.5 text-xs font-bold}
-  .grid-cards{@apply grid gap-3 md:grid-cols-2 my-3}
-  .card{@apply block rounded-2xl border border-edge bg-navy p-4 transition hover:-translate-y-0.5 hover:border-signal active:scale-[.99];border-left:5px solid var(--tone)}
-  .card.active{@apply bg-linear-to-r from-active/15 to-navy} .card.pending{@apply border-dashed} .card.unverified{@apply bg-night}
-  .card h2{@apply mt-2} .card q{@apply block text-base} dl{@apply grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs mt-3} dt{@apply text-mist}
-  .split{@apply grid gap-4 lg:grid-cols-[2fr_1fr] items-start}
-  .panel{@apply rounded-2xl border border-edge bg-navy/60 p-4}
-  .band{@apply rounded-2xl border-2 border-dashed border-pending/60 bg-pending/10 p-4 mb-3}
-  .tools{@apply flex flex-wrap gap-2 my-3} .tools input{@apply w-full md:w-72 rounded-xl border border-edge bg-navy px-4 min-h-11}
-  .chip{@apply rounded-full border border-edge px-4 min-h-11 inline-flex items-center text-sm} .chip[aria-current]{@apply bg-signal text-night font-bold border-signal}
+  .badge{@apply inline-flex items-center gap-1.5 rounded-full border border-current/50 bg-current/10 px-2.5 py-1 text-xs font-bold;color:var(--tone)}
+  .tag{@apply rounded-full border border-edge px-2 py-0.5 text-[11px] text-mist}
+
+  /* Summary counts */
+  .stats{@apply grid grid-cols-3 gap-2 mt-3 mb-1}
+  .stat{@apply relative overflow-hidden flex flex-col rounded-2xl border border-current/40 p-3 shadow-card transition hover:-translate-y-0.5 active:scale-95;color:var(--tone);background:linear-gradient(160deg,color-mix(in srgb,var(--tone) 24%,transparent),#0a1a3ae0 75%)}
+  .stat .ico{@apply size-5} .stat strong{@apply font-display text-4xl md:text-5xl tabular-nums leading-none mt-2} .stat span{@apply text-xs text-white mt-1}
+  .stat::after{content:"";@apply absolute inset-y-0 w-1/3;background:linear-gradient(90deg,transparent,#ffffff14,transparent);animation:shine 7s ease-in-out infinite}
+
+  /* Cards, alerts and panels */
+  .grid-cards{@apply grid gap-3 md:grid-cols-2 my-3 items-start}
+  .feed{@apply flex flex-col gap-3 my-3}
+  .card{@apply relative min-w-0 rounded-card border border-edge p-4 shadow-card transition;background:linear-gradient(135deg,color-mix(in srgb,var(--tone) 16%,#0b1d40),#0a1a3a 60%);border-left:4px solid var(--tone)}
+  .card:hover{@apply -translate-y-0.5;box-shadow:0 14px 34px -12px color-mix(in srgb,var(--tone) 55%,transparent)}
+  .card.pending{@apply border-dashed;border-left-style:solid}
+  .card-top{@apply flex flex-wrap items-center justify-between gap-2}
+  .card h3 a{@apply flex items-start gap-1.5 min-h-11 pt-2} .card h3 .ico{@apply mt-1;color:var(--tone)}
+  .status-line{@apply mb-2 text-sm} .status-line span{@apply mr-1} .status-line b{@apply text-base text-white}
+  .meta{@apply flex flex-wrap items-center gap-1.5 text-xs text-mist}
+  .alert{@apply rounded-3xl border border-edge bg-navy/80 shadow-card}
+  .alert>.fold>.fold-head{@apply p-4} .alert>.fold>.fold-body>div{@apply px-3}
+  .alert-head{@apply grid flex-1 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-left}
+  .alert-icon{@apply grid place-items-center size-10 rounded-xl text-active bg-active/15 border border-active/40} .alert-icon .ico{@apply size-5}
+  .alert-title b{@apply block font-display text-lg leading-tight} .alert-title small{@apply block text-xs text-mist}
+  .count{@apply inline-block mt-1 rounded-full bg-signal/20 border border-signal/50 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap}
+  .peeks{@apply col-span-2 flex flex-col gap-0.5 text-xs text-mist} .is-open>.fold-head .peeks{@apply hidden}
+  .peek i{@apply inline-block size-2 rounded-full mr-2;background:var(--tone)}
+  .panel{@apply rounded-card border border-edge bg-navy/80 p-4 shadow-card mb-3}
+  .panel h2{@apply mb-2 mt-3 first:mt-0}
+  dl{@apply grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-xs mt-3} dt{@apply text-mist} dd{@apply text-right font-semibold}
+  .split{@apply grid gap-4 lg:grid-cols-[2fr_1fr] items-start} .split.even{@apply lg:grid-cols-2 gap-x-3} .split>*{@apply min-w-0}
+  .section-head{@apply flex items-center justify-between mt-3} .section-head a{@apply min-h-11 inline-flex items-center px-2 text-sm}
+  .key{@apply flex flex-col items-start gap-1 py-2 border-b border-edge/60}
+
+  /* Collapsible sections and long text */
+  .fold-head{@apply flex w-full items-center justify-between gap-2 min-h-11 cursor-pointer text-left}
+  .chev{@apply transition-transform duration-300} .is-open>.fold-head>.chev{@apply rotate-180}
+  .fold-body{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .3s ease,visibility .3s}
+  .fold-body>div{@apply overflow-hidden min-h-0}
+  .is-open>.fold-body{grid-template-rows:1fr;visibility:inherit}
+  .plain>.fold-head{@apply text-sm text-cyan}
+  .card>.plain{@apply mt-2 border-t border-edge/60}
+  .source-text{@apply whitespace-pre-line text-sm leading-relaxed rounded-xl bg-night/60 border border-edge/60 p-3}
+  .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+  .more{@apply min-h-11 text-sm text-cyan underline cursor-pointer}
+
+  /* Page headers, search and filters */
+  .page-head{@apply flex items-start gap-3 rounded-3xl border border-edge p-4 mb-3 shadow-card;background:linear-gradient(120deg,#123a7ed0,#0a1a3ae0 70%)}
+  .page-head.pending{@apply border-dashed border-pending/70;background:linear-gradient(120deg,#5a420fd0,#0a1a3ae0 70%)}
+  .page-head.history{background:linear-gradient(120deg,#0d4a52d0,#0a1a3ae0 70%)}
+  .page-head p{@apply text-sm mt-1}
+  .page-icon{@apply grid place-items-center size-12 shrink-0 rounded-2xl border border-cyan/40 bg-cyan/10 text-cyan} .page-icon .ico{@apply size-6}
+  .tools{@apply flex flex-col gap-2 my-3}
+  .search{@apply flex items-center gap-2 rounded-xl border border-edge bg-navy px-3 md:max-w-sm focus-within:border-cyan} .search input{@apply w-full min-h-11 bg-transparent}
+  .chips,.pager{@apply flex flex-wrap gap-2}
+  .chips{@apply flex-nowrap overflow-x-auto p-1 -m-1 md:flex-wrap} .chips>*{@apply shrink-0}
+  .chip{@apply inline-flex items-center rounded-full border border-edge bg-navy/70 px-4 min-h-11 text-sm transition active:scale-95} .chip[aria-current]{@apply bg-signal text-night font-bold border-signal}
+  .day{@apply mt-4 text-base text-mist}
+
+  /* Timeline */
   .line{@apply border-l-2 border-edge ml-2 pl-5 my-3 space-y-3}
-  .line>*{@apply relative} .line>*::before{content:"";@apply absolute -left-[27px] top-5 size-3 rounded-full ring-4 ring-night;background:var(--tone)}
-  .notice{@apply rounded-xl border border-pending bg-pending/10 text-pending p-3 my-3}
-  .empty{@apply rounded-2xl border border-edge bg-navy/60 text-center p-4 py-10 col-span-full}
-  .skeleton{@apply h-32 rounded-2xl bg-navy animate-pulse mb-3}
+  .line>li{@apply relative} .line>li::before{content:"";@apply absolute -left-[27px] top-5 size-3 rounded-full ring-4 ring-night;background:var(--tone)}
+  .step{@apply rounded-2xl border border-edge bg-navy/80 p-3 text-mist} .step-status{@apply text-base font-bold text-white my-1}
+
+  /* Notices and states */
+  .notice{@apply rounded-xl border border-pending/50 bg-pending/10 text-pending text-sm px-3 py-2 my-2} .notice p{@apply text-pending}
+  .notice.compact{@apply py-1} p.notice.compact{@apply py-2}
+  .notice .fold-head{@apply text-pending} .notice .fold-head span{@apply flex-1} .notice em{@apply text-xs not-italic underline}
+  .updated{@apply flex items-center gap-2 text-xs text-mist mb-2 min-h-6} .updated i{@apply size-2 shrink-0 rounded-full bg-closed}
+  .empty{@apply rounded-3xl border border-edge bg-navy/80 text-center p-4 py-10 my-3} .empty .ico{@apply size-8 text-cyan mb-2}
+  .skeleton{@apply h-32 rounded-card bg-navy/80 animate-pulse mb-3} .skeleton.small{@apply h-16}
 }
-@keyframes enter{from{opacity:0;transform:translateY(6px)}}
+
+@keyframes enter{from{opacity:0;transform:translateY(8px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes drift{to{transform:translate3d(-9vmax,8vmax,0) scale(1.15)}}
+@keyframes pan{to{transform:translate3d(40px,40px,0)}}
+@keyframes trail{0%{transform:translateX(-50vw);opacity:0}8%{opacity:.8}40%,100%{transform:translateX(120vw);opacity:0}}
+@keyframes float{30%{opacity:.7}70%{opacity:.25}100%{transform:translate3d(12px,-90px,0);opacity:0}}
+@keyframes blip{5%{opacity:1}40%,100%{opacity:0}}
+@keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 60%,transparent)}70%,100%{box-shadow:0 0 0 6px transparent}}
+@keyframes shine{0%,60%{transform:translateX(-120%)}90%,100%{transform:translateX(420%)}}
+
 @media(min-width:768px){
-  nav{@apply flex flex-col right-auto w-40 border-t-0 border-r;top:61px}
-  nav a{@apply flex-row justify-start gap-3 pl-5 min-h-12 text-sm}
-  main{@apply ml-40 pb-8;max-width:none} #view{@apply max-w-5xl mx-auto}
+  nav{@apply flex flex-col right-auto w-44 gap-1 p-2 border-t-0 border-r;top:61px}
+  nav a{@apply flex-row justify-start gap-3 pl-4 min-h-12 text-sm}
+  main{@apply ml-44 pb-10;max-width:none} #view{@apply max-w-5xl mx-auto}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:767px){.dots i:nth-child(n+5),.trail.t2{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.trail,.dots{display:none}}
