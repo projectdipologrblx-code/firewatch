@@ -9,7 +9,7 @@ const rows=[row("00:00:57","MR UBE BREAKING NEWS","NEWS"),
  row("00:56:22","Fire Alert!->Ugnatan Concepcion Malabon : Fire Under Control\nNamayan Mandaluyong : Rubbish Fire\n->Matambong Quezon City : For Verification"),
  row("00:44:00","Fire Alert!->Ugnatan Concepcion Malabon : 1st Alarm\nNamayan Mandaluyong : For Verification\n->matambong quezon city : for verification\n->Lamayan street sta ")];
 const db=new DatabaseSync(":memory:");db.exec(readFileSync("schema.sql","utf8"));
-const stmt=(sql,a=[])=>({bind:(...x)=>stmt(sql,x),first:async()=>db.prepare(sql).get(...a)??null,all:async()=>({results:db.prepare(sql).all(...a)}),run:async()=>db.prepare(sql).run(...a)});
+const stmt=(sql,a=[])=>({bind:(...x)=>stmt(sql,x),first:async()=>db.prepare(sql).get(...a)??null,all:async()=>({results:db.prepare(sql).all(...a)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...a).changes)}})});
 const env={SOURCE_URL:"https://txtfire.net/alerts-2/",DB:{prepare:stmt,batch:async l=>{for(const s of l)await s.run();}}};
 const count=()=>({...db.prepare("SELECT (SELECT COUNT(*) FROM incidents) i,(SELECT COUNT(*) FROM observations) o").get()});
 test("bundled rows, duplicates, failure",async()=>{

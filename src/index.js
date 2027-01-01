@@ -1,5 +1,6 @@
 import {parseRows} from "./parser.js";
 import {present,formatStatus} from "./format.js";
+import {acquireLock,releaseLock,rateLimit,nextRetry,appendRun} from "./collector.js";
 
 const now=()=>new Date().toISOString();
 const json=(d,status=200)=>new Response(JSON.stringify(d),{status,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -50,14 +51,33 @@ async function saveAlerts(env,alerts,ids){
   }
 }
 
-const browserScrape=async env=>(await import("./scraper.js")).scrapeRows(env);
+const browserScrape=async(env,ctx)=>(await import("./scraper.js")).scrapeRows(env,ctx);
 
 export async function pollSource(env,scrape=browserScrape){
-  const s=await allState(env);
-  if(Date.parse(s.retry_after)>Date.now())return {skipped:true};
-  await put(env,"last_check_at",now());
+  const lock=await acquireLock(env);
+  if(!lock)return {skipped:true,reason:"locked"};
+  try{return await collect(env,scrape,lock.interrupted);}
+  finally{await releaseLock(env,lock.token);}
+}
+
+async function collect(env,scrape,interrupted){
+  const s=await allState(env),started=Date.now();
+  if(Date.parse(s.retry_after)>started)return {skipped:true,reason:"cooldown"};
+  // The cron runs every minute; a longer POLL_INTERVAL_SECONDS thins out browser launches.
+  const interval=+env.POLL_INTERVAL_SECONDS||60;
+  if(interval>60&&started-Date.parse(s.last_check_at)<(interval-30)*1000)return {skipped:true,reason:"interval"};
+  const report={at:now(),browser:"none",launchAttempted:false,reuseAttempted:false,cleanup:interrupted?["recovered interrupted run"]:[]};
+  const session={id:s.browser_session||"",async save(id){this.id=id;await put(env,"browser_session",id);}};
+  const finish=async(outcome,extra)=>{
+    const entry={...report,...extra,outcome,done:now(),ms:Date.now()-started};
+    await put(env,"last_outcome",outcome);
+    await put(env,"last_completed_at",entry.done);
+    await put(env,"run_log",appendRun(s.run_log,entry));
+    console.log(JSON.stringify({collection:entry}));
+  };
+  await put(env,"last_check_at",report.at);
   try{
-    const {items,skipped,alerts}=parseRows(await scrape(env));
+    const {items,skipped,alerts}=parseRows(await scrape(env,{session,report}));
     if(!items.length)throw Object.assign(new Error("No recognizable fire alerts; previous data preserved"),{incomplete:true});
     let count=0;
     const ids=new Map();
@@ -69,18 +89,22 @@ export async function pollSource(env,scrape=browserScrape){
     try{await saveAlerts(env,alerts,ids);}catch(e){console.warn("Alert grouping not saved:",e.message);}
     await put(env,"last_success_at",now());
     await put(env,"source_status","online");
-    await put(env,"last_outcome",count?"new":"unchanged");
     await put(env,"skipped_fragments",skipped);
-    await put(env,"last_error","");
+    for(const key of ["last_error","retry_after","rate_limited_by","rate_limit_daily","provider_limits"])await put(env,key,"");
+    await put(env,"failures",0);
+    await finish(count?"new":"unchanged");
     return {count,skipped};
   }catch(e){
-    if(e.httpStatus===429||e.httpStatus===503){
-      const ms=+e.retryAfter*1000||3e5;
-      await put(env,"retry_after",new Date(Date.now()+Math.min(ms,36e5)).toISOString());
-    }
+    const failures=(+s.failures||0)+1,limit=rateLimit(e),at=nextRetry(e,failures),error=String(e.message||e).slice(0,200);
+    const retryAt=at?new Date(at).toISOString():"";
+    await put(env,"failures",failures);
+    await put(env,"retry_after",retryAt);
+    await put(env,"rate_limited_by",limit?.by||"");
+    await put(env,"rate_limit_daily",limit?.daily?1:"");
+    await put(env,"provider_limits",e.limits?JSON.stringify(e.limits):"");
     await put(env,"source_status","error");
-    await put(env,"last_outcome",e.incomplete?"incomplete":"failed");
-    await put(env,"last_error",String(e.message||e).slice(0,200));
+    await put(env,"last_error",error);
+    await finish(limit?"rate_limited":e.incomplete?"incomplete":"failed",{error,retryAt,limits:e.limits});
     throw e;
   }
 }
@@ -92,8 +116,9 @@ const CLASSES=["active","pending","closed","unverified"];
 
 // The website's own health. Source (TXTFIRE) failures never change it.
 function siteStatus(s){
-  const last=Date.parse(s.last_check_at);
-  if(last&&Date.now()-last>6e5&&!(Date.parse(s.retry_after)>Date.now()))return {status:"degraded",reason:"The scheduled collector has not run for over 10 minutes."};
+  // The cron heartbeat keeps a long cooldown from looking like a stopped collector.
+  const last=Date.parse(s.last_cron_at||s.last_check_at),waiting=!s.last_cron_at&&Date.parse(s.retry_after)>Date.now();
+  if(last&&Date.now()-last>6e5&&!waiting)return {status:"degraded",reason:"The scheduled collector has not run for over 10 minutes."};
   return {status:"online",reason:""};
 }
 
@@ -135,7 +160,11 @@ export async function api(url,env){
     const newest=await q(env,"SELECT MAX(source_timestamp) t FROM observations").first();
     const poll=+env.POLL_INTERVAL_SECONDS||60;
     return json({counts,site:siteStatus(s),system:{status:s.source_status||"never_checked",lastCheck:s.last_check_at,lastSuccess:s.last_success_at,error:s.last_error,outcome:s.last_outcome,skipped:+s.skipped_fragments||0,poll,newestSource:newest?.t||null,
-      stale:!s.last_success_at||Date.now()-Date.parse(s.last_success_at)>poll*5000}});
+      stale:!s.last_success_at||Date.now()-Date.parse(s.last_success_at)>poll*5000,
+      collecting:String(s.collect_lock||"")>now()&&String(s.last_check_at||"")>String(s.last_completed_at||""),
+      retryAt:Date.parse(s.retry_after)>Date.now()?s.retry_after:null,
+      rateLimitedBy:s.rate_limited_by||null,dailyLimit:!!s.rate_limit_daily,failures:+s.failures||0,
+      limits:s.provider_limits?JSON.parse(s.provider_limits):null}});
   }
   if(p==="/api/incidents"){
     const view=url.searchParams.get("view"),where=Object.hasOwn(VIEWS,view)?VIEWS[view]:VIEWS.latest;
@@ -170,7 +199,7 @@ export async function api(url,env){
 }
 
 export default {
-  async scheduled(c,env,ctx){ctx.waitUntil(pollSource(env).catch(e=>console.error(e.message)));},
+  async scheduled(c,env,ctx){ctx.waitUntil(put(env,"last_cron_at",now()).then(()=>pollSource(env)).catch(e=>console.error(e.message)));},
   async fetch(req,env){
     const url=new URL(req.url);
     if(!url.pathname.startsWith("/api/"))return env.ASSETS.fetch(req);

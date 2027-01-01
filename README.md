@@ -7,7 +7,17 @@ Monitoring view of TXTFIRE (https://txtfire.net/alerts-2/). It never verifies, e
 ## Data flow
 Cron (every minute) → Cloudflare Browser Run (`@cloudflare/puppeteer`, `BROWSER` binding) renders the public page → visible Time/Type/Alert table, first 25 rows → `src/parser.js` → D1. News rows are dropped. There is no HTTP-fetch fallback.
 
-Requires Browser Run; plan on Workers Paid. A browser is launched and closed each minute. Estimate at about 8 s per run: 96 browser hours a month, 10 included, then $0.09/hour (about $8). Check current pricing.
+Requires Browser Run. Each run starts one browser and closes it; nothing is kept alive, because idle time is billed too. A session is reused only if an earlier run recorded it and failed to close it.
+
+**Plan limits.** Workers Free allows 10 browser minutes a day, which one-minute polling cannot fit into (at about 8 s per run that is roughly 75 runs). On Free, raise `POLL_INTERVAL_SECONDS` to about `1200`. On Workers Paid, 60 s is about 96 browser hours a month, 10 included, then $0.09/hour (about $8). Estimates only: check `ms` in the run log and current pricing.
+
+## Failures, cooldown and diagnostics
+- One run at a time: an expiring lock in `system_state` (3 minutes).
+- HTTP 429: cooldown of 1, 2, 4 … 60 minutes with jitter, never shorter than the wait reported by `limits()` or TXTFIRE's Retry-After. "Time limit exceeded for today" waits until 00:00 UTC.
+- Other failures: back off from the third in a row, up to 15 minutes.
+- Last 20 runs: `npx wrangler d1 execute fire-watch-ph --remote --command "SELECT value FROM system_state WHERE key='run_log'"`, or Workers Logs.
+- Clear a cooldown early (for example after upgrading the plan and redeploying): `npx wrangler d1 execute fire-watch-ph --remote --command "UPDATE system_state SET value='' WHERE key='retry_after'"`
+- Incidents, observations and alert history are never purged.
 
 ## Website and collection status
 The header shows Fire Watch PH itself: ONLINE; DEGRADED (responding, but D1 fails or the scheduled collector has not run for 10 minutes); OFFLINE (no usable response). TXTFIRE results are shown separately and never change it.

@@ -1,4 +1,9 @@
 # Changelog
+## 0.4.1
+- Browser launch 429s now start a cooldown (exponential backoff with jitter; daily quota waits for 00:00 UTC). Before, they were retried every minute.
+- Single-run lock, 50 s scrape deadline, leftover session recovery, images/media/fonts blocked.
+- Dashboard explains paused collection, with next retry and expandable technical details.
+- Bounded run log in `system_state`; Workers Logs enabled. No schema change.
 ## 0.4.0
 - New logo, favicon (SVG and ICO), touch and install icons, web app manifest.
 - Redesign with animated monitoring background (reduced motion supported).

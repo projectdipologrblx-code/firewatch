@@ -119,21 +119,32 @@ function indicator(state,reason=""){
   if(el.dataset.state!==state){el.dataset.state=state;el.className="site "+state;el.lastElementChild.textContent=state.toUpperCase();}
   el.title=reason;el.setAttribute("aria-label",`Website status: ${state}. ${reason}`);
 }
-const OUTCOME={new:"Successful, new information",unchanged:"Successful, no changes",failed:"Unsuccessful",incomplete:"Incomplete extraction"};
+const OUTCOME={new:"Successful, new information",unchanged:"Successful, no changes",failed:"Unsuccessful",incomplete:"Incomplete extraction",rate_limited:"Rate limited"};
 function collection(s){
+  if(s.collecting)return {tone:"info",label:"Updating",ok:s.status!=="error"&&!!s.lastSuccess&&!s.stale};
   if(!s.lastCheck)return {tone:"warn",label:"Not collected yet",ok:false};
+  if(s.status==="error"&&s.rateLimitedBy)return {tone:"warn",label:"Rate limited",ok:false};
+  if(s.status==="error"&&s.retryAt)return {tone:"warn",label:"Waiting for retry",ok:false};
   if(s.status==="error")return {tone:"warn",label:s.outcome==="incomplete"?"Incomplete":"Unsuccessful",ok:false};
   if(!s.lastSuccess||s.stale)return {tone:"warn",label:"Out of date",ok:false};
   if(s.skipped)return {tone:"info",label:"Partly read",ok:true};
   return {tone:"good",label:s.outcome==="new"?"New information":"No changes",ok:true};
 }
 // One notice at most.
+function explain(s){
+  if(s.rateLimitedBy==="provider")return s.dailyLimit?"The scraping service has used up its browser time for today.":"The scraping service has reached its current browser usage limit.";
+  if(s.rateLimitedBy==="source")return "TXTFIRE asked for fewer requests.";
+  if(s.status!=="error")return s.lastCheck?"No successful collection in the last few minutes.":"The collector has not run yet.";
+  return s.outcome==="incomplete"?"The TXTFIRE page could not be read completely.":"The latest collection did not succeed.";
+}
 function notice(s,total){
   const c=collection(s);
   if(c.ok)return `<p class="updated"><i></i>Updated ${esc(when(s.lastSuccess))}${s.outcome==="unchanged"?" · no new changes":""}${s.skipped?` · ${+s.skipped} unreadable fragment${s.skipped>1?"s":""} skipped`:""}</p>`;
-  const text=!s.lastSuccess?"No successful collection yet.":total?`Showing previously collected reports. Last successful update: ${when(s.lastSuccess)}.`:`No reports stored. Last successful update: ${when(s.lastSuccess)}.`;
-  const why=s.status==="error"?`${OUTCOME[s.outcome]||"Collection failed"}${s.error?": "+s.error:""}`:s.lastCheck?"No successful collection in the last few minutes.":"The collector has not run yet.";
-  return `<div class="notice compact">${fold("why",`<span>${esc(text)}</span><em>Details</em>`,`<p>${esc(why)}</p><p>Last attempt: ${esc(when(s.lastCheck))}</p>`,{cls:"plain"})}</div>`;
+  const title=s.retryAt||s.rateLimitedBy?"Source collection temporarily paused":s.lastCheck?"Source collection is not up to date":"Waiting for the first collection";
+  const kept=total?"Previously collected reports remain available.":"No reports are stored yet.";
+  const l=s.limits;
+  const details=[s.error&&`Error: ${s.error}`,l&&`Browsers open: ${l.activeSessions} of ${l.maxSessions}. New browsers allowed now: ${l.allowedNow}.`,s.failures&&`Failures in a row: ${s.failures}`,`Last attempt: ${when(s.lastCheck)}`,`Last successful collection: ${when(s.lastSuccess)}`].filter(Boolean);
+  return `<div class="notice compact"><p><b>${esc(title)}</b></p><p>${esc(explain(s))} ${kept}</p>${s.retryAt?`<p>Next retry: ${esc(when(s.retryAt))}</p>`:""}${fold("why","<span>Technical details</span>",details.map(d=>`<p>${esc(d)}</p>`).join(""),{cls:"plain"})}</div>`;
 }
 function sourcePanel(s){
   const c=collection(s);
@@ -141,8 +152,9 @@ function sourcePanel(s){
 <dt>Last successful collection</dt><dd>${esc(when(s.lastSuccess))}</dd>
 <dt>Last attempt</dt><dd>${esc(when(s.lastCheck))}</dd>
 <dt>Last result</dt><dd>${esc(OUTCOME[s.outcome]||"—")}${s.skipped?`, ${+s.skipped} fragments unreadable`:""}</dd>
+${s.retryAt?`<dt>Next retry</dt><dd>${esc(when(s.retryAt))}</dd>`:""}
 <dt>Newest source report</dt><dd>${esc(s.newestSource?sourceTime(s.newestSource):"—")}</dd>
-<dt>Schedule</dt><dd>Every ${+s.poll} seconds (times in PHT)</dd></dl></aside>`;
+<dt>Schedule</dt><dd>Every ${+s.poll} seconds when limits allow (times in PHT)</dd></dl></aside>`;
 }
 
 /* ---------- pages ---------- */
@@ -241,7 +253,7 @@ async function render(){
       put($("#warn"),"");
       const list=(cls,items)=>`<ol class="line">${items.map(t=>`<li class="${cls}"><div class="step">${t}</div></li>`).join("")}</ol>`;
       put($("#body"),`<header class="page-head"><span class="page-icon">${icon("info")}</span><div><h1>About</h1><p>Fire Watch PH makes publicly posted fire alerts easier to read. It does not dispatch responders or verify incidents.</p></div></header>
-<div class="split even"><section class="panel"><h2>Source</h2><p>All incident information comes from ${SOURCE}.</p><h2>How collection works</h2>${list("unverified",["A browser reads the public TXTFIRE page every minute.","The latest 25 displayed updates are compared with stored records.","Changes are saved with the original text. Records are never removed because they leave the source.","These pages refresh every 15 seconds."])}</section>
+<div class="split even"><section class="panel"><h2>Source</h2><p>All incident information comes from ${SOURCE}.</p><h2>How collection works</h2>${list("unverified",["A browser reads the public TXTFIRE page on a schedule, and pauses when a usage limit is reached.","The latest 25 displayed updates are compared with stored records.","Changes are saved with the original text. Records are never removed because they leave the source.","These pages refresh every 15 seconds."])}</section>
 <section class="panel"><h2>Status classification</h2>${[["active","A recognized alarm level, under control, smoke or a reported fire type."],["pending","The source says For Verification."],["closed","The source says Fire Out. Disappearing from the source never closes a record."],["unverified","Negative or false alarm, or wording we do not recognize."]].map(([k,t])=>`<div class="key">${badge(k,"false")}<p>${t}</p></div>`).join("")}
 <h2>Website and collection status</h2><p>ONLINE, DEGRADED and OFFLINE describe Fire Watch PH itself. A failed TXTFIRE collection is shown separately.</p></section></div>
 <section class="panel"><h2>Known limitations</h2>${fold("limits","<span>Read the limitations</span>","<ul><li>This is not an emergency service. In an emergency, call 911.</li><li>Reports may be late, incomplete or wrong at the source.</li><li>Updates are linked by identical location wording and a time window, so two incidents may be joined or one split.</li><li>Commas and capitalization in locations are added for reading. The original text is kept.</li><li>Long source rows can be cut off; unreadable fragments are skipped and counted.</li></ul>",{open:true,cls:"plain"})}<p>No accounts, cookies or tracking.</p></section>`);
